@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="th" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solar & Battery Calculator with Chart</title>
+    
+    <!-- Google Fonts: Sarabun -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Bootstrap 5.3 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- ไอคอนใช้ Inline SVG แทน Bootstrap Icons webfont แล้ว (ดูเหตุผลใน <style> ด้านล่าง) จึงไม่ต้องโหลดฟอนต์ไอคอนจาก CDN -->
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            background-color: #121212;
+            color: #e0e0e0;
+            font-family: 'Sarabun', sans-serif; /* ใช้งานฟอนต์ Sarabun */
+        }
+        .card {
+            background-color: #1e1e1e;
+            border: 1px solid #333;
+            border-radius: 12px;
+        }
+        .result-box {
+            background-color: #2d2d2d;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            height: 100%;
+            border-left: 4px solid #0dcaf0;
+        }
+        .result-box.bat { border-left-color: #ffc107; }
+        .result-box.inv { border-left-color: #198754; }
+        .result-box.panel { border-left-color: #fd7e14; }
+        
+        .result-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+        .chart-container {
+            position: relative;
+            height: 250px;
+            width: 100%;
+            margin-top: 20px;
+        }
+        /* ไอคอนแบบ Inline SVG (แทนที่ Bootstrap Icons webfont เพื่อป้องกันปัญหาไอคอนขึ้นเป็นกล่องสี่เหลี่ยม
+           กรณีฟอนต์ไอคอนโหลดไม่สำเร็จ เช่น ถูก Ad-blocker/Firewall บล็อกไฟล์ฟอนต์ หรือรันแบบไม่มีอินเทอร์เน็ต) */
+        .bi-svg {
+            width: 1em;
+            height: 1em;
+            vertical-align: -0.125em;
+            flex-shrink: 0;
+        }
+
+        /* สไตล์สำหรับพิมพ์ผลลัพธ์ / บันทึกเป็น PDF */
+        @media print {
+            body { background: #fff !important; color: #000 !important; }
+            .card { background: #fff !important; border: 1px solid #999 !important; box-shadow: none !important; }
+            .result-box { background: #f2f2f2 !important; }
+            .no-print, #btnAdd, .btn-remove, .preset-selector { display: none !important; }
+            input, select, .form-control, .form-select {
+                background: #fff !important;
+                color: #000 !important;
+                border: 1px solid #999 !important;
+            }
+            .table-dark { --bs-table-bg: #fff; --bs-table-color: #000; color: #000 !important; }
+            .chart-container { display: none !important; } /* กราฟ canvas มักพิมพ์ไม่สวย ซ่อนไว้ตอนพิมพ์ */
+            .text-secondary { color: #444 !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <h2 class="fw-bold mb-0"><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg text-warning" viewBox="0 0 16 16" fill="currentColor"><path d="M11.251.068a.5.5 0 0 1 .227.58L9.677 6.5H13a.5.5 0 0 1 .364.843l-8 8.5a.5.5 0 0 1-.842-.49L6.323 9.5H3a.5.5 0 0 1-.364-.843l8-8.5a.5.5 0 0 1 .615-.09z"/></svg> ระบบคำนวณโซล่าเซลล์ & แบตเตอรี่</h2>
+        <button class="btn btn-outline-light btn-sm no-print" id="btnPrint">
+            <svg xmlns="http://www.w3.org/2000/svg" class="bi-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M5 1a2 2 0 0 0-2 2v1h10V3a2 2 0 0 0-2-2H5zm6 8H5a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1z"/><path d="M0 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1v-2a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2H2a2 2 0 0 1-2-2V7zm2.5 1a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z"/></svg>
+            พิมพ์ / บันทึกเป็น PDF
+        </button>
+    </div>
+
+    <div class="row g-4">
+        <!-- ฝั่งกรอกข้อมูล -->
+        <div class="col-lg-8">
+            <div class="card p-4 mb-4 shadow-sm">
+                <h5 class="card-title mb-3 fw-bold"><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M6 0a.5.5 0 0 1 .5.5V3h3V.5a.5.5 0 0 1 1 0V3h1a.5.5 0 0 1 .5.5v3A3.5 3.5 0 0 1 8.5 10c-.002.434-.01.845-.04 1.22-.041.514-.126 1.003-.317 1.424a2.083 2.083 0 0 1-.97 1.028C6.725 13.9 6.169 14 5.5 14c-.998 0-1.61.33-1.974.718A1.922 1.922 0 0 0 3 16H2c0-.616.232-1.367.797-1.968C3.374 13.42 4.261 13 5.5 13c.581 0 .962-.088 1.218-.219.241-.123.4-.3.514-.55.121-.266.193-.621.23-1.09.027-.34.035-.718.037-1.141A3.5 3.5 0 0 1 4 6.5v-3a.5.5 0 0 1 .5-.5h1V.5A.5.5 0 0 1 6 0zM5 4v2.5A2.5 2.5 0 0 0 7.5 9h1A2.5 2.5 0 0 0 11 6.5V4H5z"/></svg> 1. รายการเครื่องใช้ไฟฟ้า</h5>
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover align-middle" id="applianceTable">
+                        <thead>
+                            <tr>
+                                <th width="35%">ชื่ออุปกรณ์ (เลือกหรือพิมพ์เอง)</th>
+                                <th width="15%">วัตต์ (W)</th>
+                                <th width="20%">ชั่วโมง/วัน</th>
+                                <th width="20%">พลังงาน (Wh)</th>
+                                <th width="10%"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="appList">
+                            <!-- แถวเริ่มต้น -->
+                            <tr>
+                                <td>
+                                    <div class="input-group input-group-sm">
+                                        <select class="form-select preset-selector" style="max-width: 100px;">
+                                            <option value="">- เลือก -</option>
+                                            <option value="18" data-name="หลอดไฟ LED">หลอดไฟ</option>
+                                            <option value="50" data-name="พัดลม 16 นิ้ว">พัดลม</option>
+                                            <option value="120" data-name="ทีวี 43 นิ้ว">ทีวี</option>
+                                            <option value="150" data-name="ตู้เย็น">ตู้เย็น</option>
+                                            <option value="1000" data-name="แอร์ 9000 BTU">แอร์</option>
+                                        </select>
+                                        <input type="text" class="form-control input-name" placeholder="ชื่ออุปกรณ์" value="หลอดไฟ LED">
+                                    </div>
+                                </td>
+                                <td><input type="number" class="form-control form-control-sm input-watt" value="18" min="0"></td>
+                                <td><input type="number" class="form-control form-control-sm input-hour" value="8" min="0" step="0.5"></td>
+                                <td class="row-wh fw-bold text-info">144</td>
+                                <td><button class="btn btn-outline-danger btn-sm btn-remove"><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6Z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1ZM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118ZM2.5 3h11V2h-11v1Z"/></svg></button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div>
+                    <button class="btn btn-primary btn-sm" id="btnAdd"><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/></svg> เพิ่มอุปกรณ์</button>
+                </div>
+            </div>
+
+            <div class="card p-4 shadow-sm">
+                <h5 class="card-title mb-3 fw-bold"><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M11.5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM9.05 3a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0V3h9.05zM4.5 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM2.05 8a2.5 2.5 0 0 1 4.9 0H16v1H6.95a2.5 2.5 0 0 1-4.9 0H0V8h2.05zm9.45 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-2.45 1a2.5 2.5 0 0 1 4.9 0H16v1h-2.05a2.5 2.5 0 0 1-4.9 0H0v-1h9.05z"/></svg> 2. ตั้งค่าระบบ (System Parameters)</h5>
+                <div class="row g-3">
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">แรงดันระบบ (System Voltage)</label>
+                        <select class="form-select form-select-sm" id="sysVoltage">
+                            <option value="12">12V (ระบบเล็ก)</option>
+                            <option value="24" selected>24V (ระบบกลาง)</option>
+                            <option value="48">48V (ระบบใหญ่)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">ชนิดแบตเตอรี่ (DOD)</label>
+                        <select class="form-select form-select-sm" id="batType">
+                            <option value="0.8">Lithium (LiFePO4) - 80%</option>
+                            <option value="0.5">Lead Acid (น้ำ/เจล) - 50%</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">ชั่วโมงแดดเฉลี่ย (Peak Sun Hours)</label>
+                        <input type="number" class="form-control form-control-sm" id="sunHours" value="4.5" step="0.1" min="0">
+                        <div class="small text-danger d-none" id="sunHoursWarning">กรอกมากกว่า 0 ชั่วโมง</div>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">วันสำรองไฟ (Autonomy Days)</label>
+                        <input type="number" class="form-control form-control-sm" id="autonomyDays" value="1" step="0.5" min="0.5">
+                        <div class="small text-secondary">กรณีฝนตก/ไม่มีแดดกี่วัน</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ฝั่งแสดงผลลัพธ์ & กราฟ -->
+        <div class="col-lg-4">
+            <div class="card p-4 h-100 border-0 shadow-sm">
+                <h5 class="card-title text-center fw-bold mb-4">สรุปผลการคำนวณ</h5>
+                
+                <div class="row g-2 mb-4">
+                    <div class="col-6">
+                        <div class="result-box">
+                            <div class="text-secondary small">พลังงานต่อวัน</div>
+                            <div class="result-value text-info" id="resTotalWh">0</div>
+                            <div class="small text-secondary">Wh</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="result-box panel">
+                            <div class="text-secondary small">ขนาดแผงโซล่า</div>
+                            <div class="result-value text-warning" id="resPanelW" style="color: #fd7e14 !important;">0</div>
+                            <div class="small text-secondary">Watts (W)</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="result-box bat">
+                            <div class="text-secondary small">แบตเตอรี่ (<span id="lblVolt">24</span>V)</div>
+                            <div class="result-value text-warning" id="resBatteryAh">0</div>
+                            <div class="small text-secondary">Ah</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="result-box inv">
+                            <div class="text-secondary small">อินเวอร์เตอร์</div>
+                            <div class="result-value text-success" id="resInverterW">0</div>
+                            <div class="small text-secondary">Watts (W)</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- พื้นที่แสดงกราฟ Chart.js -->
+                <h6 class="text-center text-secondary small fw-bold">สัดส่วนการใช้พลังงาน (Wh)</h6>
+                <div class="chart-container">
+                    <canvas id="usageChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mt-1">
+        <div class="col-12">
+            <div class="card p-4 shadow-sm">
+                <h5 class="card-title mb-3 fw-bold"><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M5.757 1.071a.5.5 0 0 1 .172.686L3.383 6h9.234L10.07 1.757a.5.5 0 1 1 .858-.514L13.783 6H15.5a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5H.5a.5.5 0 0 1-.5-.5v-1A.5.5 0 0 1 .5 6h1.717L5.07 1.243a.5.5 0 0 1 .686-.172zM2.468 15.426.943 9h14.114l-1.525 6.426a.75.75 0 0 1-.729.574H3.197a.75.75 0 0 1-.73-.574z"/></svg> 3. แนะนำอุปกรณ์จริง (ขนาดที่หาซื้อได้ในตลาด)</h5>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">ขนาดแผงต่อแผ่น (Wp)</label>
+                        <select class="form-select form-select-sm" id="panelUnitW">
+                            <option value="10">10 W</option>
+                            <option value="20">20 W</option>
+                            <option value="30">30 W</option>
+                            <option value="50">50 W</option>
+                            <option value="75">75 W</option>
+                            <option value="100">100 W</option>
+                            <option value="150">150 W</option>
+                            <option value="180">180 W</option>
+                            <option value="200">200 W</option>
+                            <option value="250">250 W</option>
+                            <option value="300">300 W</option>
+                            <option value="330" selected>330 W</option>
+                            <option value="380">380 W</option>
+                            <option value="400">400 W</option>
+                            <option value="450">450 W</option>
+                            <option value="550">550 W</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">ขนาดแบตต่อลูก (Ah @ 12V)</label>
+                        <select class="form-select form-select-sm" id="batUnitAh">
+                            <option value="7">7 Ah</option>
+                            <option value="10">10 Ah</option>
+                            <option value="20">20 Ah</option>
+                            <option value="30">30 Ah</option>
+                            <option value="40">40 Ah</option>
+                            <option value="50">50 Ah</option>
+                            <option value="100" selected>100 Ah</option>
+                            <option value="120">120 Ah</option>
+                            <option value="150">150 Ah</option>
+                            <option value="200">200 Ah</option>
+                            <option value="230">230 Ah</option>
+                            <option value="280">280 Ah</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">ประเภทระบบไฟ</label>
+                        <select class="form-select form-select-sm" id="invType">
+                            <option value="separate" selected>แยก Inverter + Charge Controller</option>
+                            <option value="hybrid">Hybrid Inverter/Charger (รวมในตัว)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 col-6" id="controllerTypeWrap">
+                        <label class="form-label text-secondary small">ชนิด Charge Controller</label>
+                        <select class="form-select form-select-sm" id="controllerType">
+                            <option value="mppt" selected>MPPT (ประสิทธิภาพสูง แนะนำ)</option>
+                            <option value="pwm">PWM (ราคาถูกกว่า)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-dark table-sm align-middle mb-2">
+                        <thead>
+                            <tr>
+                                <th width="25%">อุปกรณ์</th>
+                                <th width="30%">สเปกแนะนำ</th>
+                                <th width="20%">จำนวน</th>
+                                <th width="25%">รวม / หมายเหตุ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bomBody">
+                        </tbody>
+                    </table>
+                </div>
+                <div class="small text-secondary">
+                    * ตัวเลขปัดขึ้นให้ใกล้เคียงสเปกที่ขายทั่วไป แนะนำเผื่อเพิ่มอีก 10-20% หากงบประมาณเอื้ออำนวย เพื่อยืดอายุการใช้งานอุปกรณ์และรองรับการขยายระบบในอนาคต
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mt-1">
+        <div class="col-12">
+            <div class="card p-4 shadow-sm">
+                <h5 class="card-title mb-3 fw-bold">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="bi-svg text-success" viewBox="0 0 16 16" fill="currentColor"><path d="M4 10.781c.148 1.667 1.513 2.85 3.591 3.003V15h1.043v-1.216c2.27-.179 3.678-1.438 3.678-3.3 0-1.59-.947-2.51-2.956-3.028l-.722-.187V3.467c1.122.11 1.879.714 2.07 1.616h1.47c-.166-1.6-1.54-2.748-3.54-2.875V1H7.591v1.233c-1.939.23-3.27 1.472-3.27 3.156 0 1.454.966 2.483 2.567 2.877l.703.18v4.245c-1.147-.13-1.943-.732-2.095-1.744L4 10.781zm3.391-3.87c-1.033-.256-1.6-.822-1.6-1.577 0-1.098.906-1.762 2.11-1.762 1.204 0 1.947.582 2.05 1.53h1.28c-.111-1.4-1.212-2.417-2.85-2.417-1.804 0-2.968 1.109-2.968 2.638 0 1.28.865 2.083 2.35 2.437l.628.155V3.467L7.39 6.911zm2.36 2.44v4.36c1.166-.114 1.923-.716 1.923-1.685 0-.966-.746-1.501-1.923-1.789v.014l-.001-.9z"/></svg>
+                    4. งบประมาณโดยประมาณ (Budget Estimate)
+                </h5>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">แผงโซล่า (บาท/วัตต์)</label>
+                        <input type="number" class="form-control form-control-sm" id="pricePanelPerW" value="10" min="0" step="0.5">
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">แบตเตอรี่ (บาท/Ah)</label>
+                        <input type="number" class="form-control form-control-sm" id="priceBatteryPerAh" value="30" min="0" step="1">
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <label class="form-label text-secondary small">อินเวอร์เตอร์ (บาท/วัตต์)</label>
+                        <input type="number" class="form-control form-control-sm" id="priceInverterPerW" value="6" min="0" step="0.5">
+                    </div>
+                    <div class="col-md-3 col-6" id="priceControllerWrap">
+                        <label class="form-label text-secondary small">Charge Controller (บาท/A)</label>
+                        <input type="number" class="form-control form-control-sm" id="priceControllerPerA" value="150" min="0" step="10">
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-dark table-sm align-middle mb-2">
+                        <thead>
+                            <tr>
+                                <th width="35%">อุปกรณ์</th>
+                                <th width="30%">การคำนวณ</th>
+                                <th width="35%" class="text-end">ราคาประมาณ (บาท)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="budgetBody"></tbody>
+                        <tfoot>
+                            <tr class="border-top border-secondary">
+                                <th colspan="2" class="text-end">รวมงบประมาณทั้งระบบ</th>
+                                <th class="text-end text-warning fs-6" id="budgetTotal">0 บาท</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div class="small text-secondary">
+                    * ราคาต่อหน่วยเป็นค่าประมาณการ ปรับแก้ตามราคาตลาดจริง ณ วันที่จะซื้อได้เลย ไม่รวมค่าติดตั้ง สายไฟ อุปกรณ์ป้องกันไฟ (เบรกเกอร์/ฟิวส์) และค่าแรง
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ตั้งค่า Chart.js ให้รองรับ Dark Mode และ Font Sarabun
+    Chart.defaults.color = '#adb5bd';
+    Chart.defaults.font.family = "'Sarabun', sans-serif";
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const appList = document.getElementById('appList');
+        const btnAdd = document.getElementById('btnAdd');
+        
+        // กำหนดตัวแปรสำหรับกราฟ
+        let usageChart;
+        const ctx = document.getElementById('usageChart').getContext('2d');
+        
+        // สร้างกราฟเริ่มต้น
+        usageChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: [],
+                datasets: [{
+                    data: [],
+                    backgroundColor: [
+                        '#0dcaf0', '#ffc107', '#198754', '#fd7e14', 
+                        '#d63384', '#6f42c1', '#20c997', '#0d6efd'
+                    ],
+                    borderColor: '#1e1e1e', // ขอบสีเดียวกับ Background Card
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { boxWidth: 12, padding: 10 }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return ' ' + context.label + ': ' + context.raw + ' Wh';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // ฟังก์ชันอัปเดตการคำนวณและกราฟ
+        function calculateSystem() {
+            let totalWh = 0;
+            let maxConcurrentWatt = 0;
+            
+            let chartLabels = [];
+            let chartData = [];
+
+            const rows = appList.querySelectorAll('tr');
+            rows.forEach((row, index) => {
+                const nameInput = row.querySelector('.input-name').value || `อุปกรณ์ ${index + 1}`;
+                const w = parseFloat(row.querySelector('.input-watt').value) || 0;
+                const h = parseFloat(row.querySelector('.input-hour').value) || 0;
+                const wh = w * h;
+                
+                row.querySelector('.row-wh').textContent = wh.toFixed(0);
+                totalWh += wh;
+                maxConcurrentWatt += w;
+
+                // เก็บข้อมูลลงกราฟถ้ามีค่า Wh > 0
+                if(wh > 0) {
+                    chartLabels.push(nameInput);
+                    chartData.push(wh);
+                }
+            });
+
+            // อัปเดตข้อมูลกราฟ
+            usageChart.data.labels = chartLabels;
+            usageChart.data.datasets[0].data = chartData;
+            usageChart.update();
+
+            // ดึงค่าตั้งค่าระบบ
+            const sysVolt = parseFloat(document.getElementById('sysVoltage').value);
+            const dod = parseFloat(document.getElementById('batType').value);
+            const psh = parseFloat(document.getElementById('sunHours').value) || 0;
+            const autonomyDays = Math.max(0.5, parseFloat(document.getElementById('autonomyDays').value) || 1);
+            const systemEfficiency = 0.7;
+
+            // ป้องกันหารด้วยศูนย์ / ค่าติดลบ กรณีชั่วโมงแดดไม่ถูกต้อง
+            const sunHoursWarning = document.getElementById('sunHoursWarning');
+            const sunHoursInput = document.getElementById('sunHours');
+            const pshValid = psh > 0;
+            sunHoursWarning.classList.toggle('d-none', pshValid);
+            sunHoursInput.classList.toggle('border-danger', !pshValid);
+
+            // สูตรคำนวณ
+            const requiredPanelW = pshValid ? (totalWh / systemEfficiency) / psh : 0;
+            const requiredBatteryAh = (totalWh * autonomyDays) / sysVolt / dod;
+            const requiredInverterW = maxConcurrentWatt * 1.2; // เผื่อโหลด 20%
+
+            // แสดงผลตัวเลข
+            document.getElementById('resTotalWh').textContent = totalWh.toLocaleString('th-TH', {maximumFractionDigits: 0});
+            document.getElementById('resPanelW').textContent = requiredPanelW.toLocaleString('th-TH', {maximumFractionDigits: 0});
+            document.getElementById('resBatteryAh').textContent = requiredBatteryAh.toLocaleString('th-TH', {maximumFractionDigits: 0});
+            document.getElementById('resInverterW').textContent = requiredInverterW.toLocaleString('th-TH', {maximumFractionDigits: 0});
+            document.getElementById('lblVolt').textContent = sysVolt;
+
+            // อัปเดตรายการอุปกรณ์แนะนำ (ขนาดจริงที่ซื้อได้)
+            calculateBOM(requiredPanelW, requiredBatteryAh, requiredInverterW, sysVolt);
+        }
+
+        // มาตรฐานขนาดอุปกรณ์ที่หาซื้อได้ทั่วไปในตลาด
+        const STD_CONTROLLER_A = [3, 5, 10, 20, 30, 40, 50, 60, 80, 100];
+        const STD_INVERTER_W = [300, 500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10000];
+
+        function pickStandardSize(list, requiredValue) {
+            if (requiredValue <= 0) return 0;
+            const found = list.find(size => size >= requiredValue);
+            return found !== undefined ? found : list[list.length - 1];
+        }
+
+        function calculateBOM(requiredPanelW, requiredBatteryAh, requiredInverterW, sysVolt) {
+            const panelUnitW = parseFloat(document.getElementById('panelUnitW').value);
+            const batUnitAh = parseFloat(document.getElementById('batUnitAh').value);
+            const invType = document.getElementById('invType').value;
+            const controllerType = document.getElementById('controllerType').value;
+
+            // --- แผงโซล่า ---
+            const panelCount = requiredPanelW > 0 ? Math.ceil(requiredPanelW / panelUnitW) : 0;
+            const actualPanelW = panelCount * panelUnitW;
+
+            // --- แบตเตอรี่ (สมมติแบตหน่วยละ 12V ต่อ Series ให้ครบ System Voltage) ---
+            const seriesCount = sysVolt / 12;
+            const parallelCount = requiredBatteryAh > 0 ? Math.ceil(requiredBatteryAh / batUnitAh) : 0;
+            const totalBatteries = seriesCount * parallelCount;
+            const actualAh = batUnitAh * parallelCount;
+
+            // --- Charge Controller (คำนวณจากขนาดแผงจริงที่ปัดขึ้นแล้ว, เผื่อ safety factor 1.25) ---
+            const rawControllerA = (actualPanelW / sysVolt) * 1.25;
+            const controllerA = pickStandardSize(STD_CONTROLLER_A, rawControllerA);
+
+            // --- อินเวอร์เตอร์ ---
+            const invW = pickStandardSize(STD_INVERTER_W, requiredInverterW);
+
+            // แสดง/ซ่อน ตัวเลือกชนิด Charge Controller ตามโหมดที่เลือก
+            document.getElementById('controllerTypeWrap').style.display = (invType === 'hybrid') ? 'none' : '';
+
+            let rows = '';
+            rows += `<tr>
+                <td><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg text-warning" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V2zM1 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V7zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V7zM1 12a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-2zm5 0a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2z"/></svg> แผงโซล่าเซลล์</td>
+                <td>${panelUnitW.toLocaleString('th-TH')} Wp / แผ่น</td>
+                <td>${panelCount} แผ่น</td>
+                <td>รวม ${actualPanelW.toLocaleString('th-TH')} W</td>
+            </tr>`;
+            rows += `<tr>
+                <td><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg text-info" viewBox="0 0 16 16" fill="currentColor"><path d="M9.585 2.568a.5.5 0 0 1 .226.58L8.677 6.832h1.99a.5.5 0 0 1 .364.843l-5.334 5.667a.5.5 0 0 1-.842-.49L5.99 9.167H4a.5.5 0 0 1-.364-.843l5.333-5.667a.5.5 0 0 1 .616-.09z"/><path d="M2 4h4.332l-.94 1H2a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.38l-.308 1H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M2 6h2.45L2.908 7.639A1.5 1.5 0 0 0 3.313 10H2V6zm8.595-2-.308 1H12a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H9.276l-.942 1H12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.405z"/><path d="M12 10h-1.783l1.542-1.639c.097-.103.178-.218.241-.34V10zm0-3.354V6h-.646a1.5 1.5 0 0 1 .646.646zM16 8a1.5 1.5 0 0 1-1.5 1.5v-3A1.5 1.5 0 0 1 16 8z"/></svg> แบตเตอรี่</td>
+                <td>${batUnitAh.toLocaleString('th-TH')} Ah / 12V ต่อลูก</td>
+                <td>${totalBatteries} ลูก (Series ${seriesCount} × Parallel ${parallelCount})</td>
+                <td>รวม ${actualAh.toLocaleString('th-TH')} Ah @ ${sysVolt}V</td>
+            </tr>`;
+
+            if (invType === 'hybrid') {
+                rows += `<tr>
+                    <td><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg text-success" viewBox="0 0 16 16" fill="currentColor"><path d="M6.5 6a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3z"/><path d="M5.5.5a.5.5 0 0 0-1 0V2A2.5 2.5 0 0 0 2 4.5H.5a.5.5 0 0 0 0 1H2v1H.5a.5.5 0 0 0 0 1H2v1H.5a.5.5 0 0 0 0 1H2v1H.5a.5.5 0 0 0 0 1H2A2.5 2.5 0 0 0 4.5 14v1.5a.5.5 0 0 0 1 0V14h1v1.5a.5.5 0 0 0 1 0V14h1v1.5a.5.5 0 0 0 1 0V14h1v1.5a.5.5 0 0 0 1 0V14a2.5 2.5 0 0 0 2.5-2.5h1.5a.5.5 0 0 0 0-1H14v-1h1.5a.5.5 0 0 0 0-1H14v-1h1.5a.5.5 0 0 0 0-1H14v-1h1.5a.5.5 0 0 0 0-1H14A2.5 2.5 0 0 0 11.5 2V.5a.5.5 0 0 0-1 0V2h-1V.5a.5.5 0 0 0-1 0V2h-1V.5a.5.5 0 0 0-1 0V2h-1V.5zm1 4.5h3A1.5 1.5 0 0 1 11 6.5v3A1.5 1.5 0 0 1 9.5 11h-3A1.5 1.5 0 0 1 5 9.5v-3A1.5 1.5 0 0 1 6.5 5z"/></svg> Hybrid Inverter/Charger</td>
+                    <td>${invW.toLocaleString('th-TH')} W (มี MPPT ในตัว)</td>
+                    <td>1 เครื่อง</td>
+                    <td>เลือกรุ่นที่รองรับชาร์จ ≥ ${controllerA} A</td>
+                </tr>`;
+            } else {
+                rows += `<tr>
+                    <td><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg text-success" viewBox="0 0 16 16" fill="currentColor"><path d="M6.5 6a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3z"/><path d="M5.5.5a.5.5 0 0 0-1 0V2A2.5 2.5 0 0 0 2 4.5H.5a.5.5 0 0 0 0 1H2v1H.5a.5.5 0 0 0 0 1H2v1H.5a.5.5 0 0 0 0 1H2v1H.5a.5.5 0 0 0 0 1H2A2.5 2.5 0 0 0 4.5 14v1.5a.5.5 0 0 0 1 0V14h1v1.5a.5.5 0 0 0 1 0V14h1v1.5a.5.5 0 0 0 1 0V14h1v1.5a.5.5 0 0 0 1 0V14a2.5 2.5 0 0 0 2.5-2.5h1.5a.5.5 0 0 0 0-1H14v-1h1.5a.5.5 0 0 0 0-1H14v-1h1.5a.5.5 0 0 0 0-1H14v-1h1.5a.5.5 0 0 0 0-1H14A2.5 2.5 0 0 0 11.5 2V.5a.5.5 0 0 0-1 0V2h-1V.5a.5.5 0 0 0-1 0V2h-1V.5a.5.5 0 0 0-1 0V2h-1V.5zm1 4.5h3A1.5 1.5 0 0 1 11 6.5v3A1.5 1.5 0 0 1 9.5 11h-3A1.5 1.5 0 0 1 5 9.5v-3A1.5 1.5 0 0 1 6.5 5z"/></svg> อินเวอร์เตอร์</td>
+                    <td>${invW.toLocaleString('th-TH')} W</td>
+                    <td>1 เครื่อง</td>
+                    <td>-</td>
+                </tr>`;
+                rows += `<tr>
+                    <td><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg text-primary" viewBox="0 0 16 16" fill="currentColor"><path d="M3 5a3 3 0 0 0 0 6h10a3 3 0 1 0 0-6H3Zm.5 2.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1 0-1Z"/></svg> Charge Controller</td>
+                    <td>${controllerType.toUpperCase()} ${controllerA} A</td>
+                    <td>1 เครื่อง</td>
+                    <td>คำนวณจากแผงจริง ${actualPanelW.toLocaleString('th-TH')} W</td>
+                </tr>`;
+            }
+
+            document.getElementById('bomBody').innerHTML = rows;
+
+            // --- งบประมาณโดยประมาณ ---
+            const pricePanelPerW = parseFloat(document.getElementById('pricePanelPerW').value) || 0;
+            const priceBatteryPerAh = parseFloat(document.getElementById('priceBatteryPerAh').value) || 0;
+            const priceInverterPerW = parseFloat(document.getElementById('priceInverterPerW').value) || 0;
+            const priceControllerPerA = parseFloat(document.getElementById('priceControllerPerA').value) || 0;
+
+            const costPanel = actualPanelW * pricePanelPerW;
+            const costBattery = totalBatteries * batUnitAh * priceBatteryPerAh;
+            const costInverter = invW * priceInverterPerW;
+            const costController = (invType === 'hybrid') ? 0 : (controllerA * priceControllerPerA);
+            const budgetTotal = costPanel + costBattery + costInverter + costController;
+
+            document.getElementById('priceControllerWrap').style.display = (invType === 'hybrid') ? 'none' : '';
+
+            let budgetRows = '';
+            budgetRows += `<tr>
+                <td>แผงโซล่าเซลล์</td>
+                <td>${actualPanelW.toLocaleString('th-TH')} W × ${pricePanelPerW.toLocaleString('th-TH')} บาท/W</td>
+                <td class="text-end">${costPanel.toLocaleString('th-TH', {maximumFractionDigits: 0})}</td>
+            </tr>`;
+            budgetRows += `<tr>
+                <td>แบตเตอรี่</td>
+                <td>${totalBatteries} ลูก × ${batUnitAh.toLocaleString('th-TH')} Ah × ${priceBatteryPerAh.toLocaleString('th-TH')} บาท/Ah</td>
+                <td class="text-end">${costBattery.toLocaleString('th-TH', {maximumFractionDigits: 0})}</td>
+            </tr>`;
+            if (invType === 'hybrid') {
+                budgetRows += `<tr>
+                    <td>Hybrid Inverter/Charger</td>
+                    <td>${invW.toLocaleString('th-TH')} W × ${priceInverterPerW.toLocaleString('th-TH')} บาท/W</td>
+                    <td class="text-end">${costInverter.toLocaleString('th-TH', {maximumFractionDigits: 0})}</td>
+                </tr>`;
+            } else {
+                budgetRows += `<tr>
+                    <td>อินเวอร์เตอร์</td>
+                    <td>${invW.toLocaleString('th-TH')} W × ${priceInverterPerW.toLocaleString('th-TH')} บาท/W</td>
+                    <td class="text-end">${costInverter.toLocaleString('th-TH', {maximumFractionDigits: 0})}</td>
+                </tr>`;
+                budgetRows += `<tr>
+                    <td>Charge Controller</td>
+                    <td>${controllerA} A × ${priceControllerPerA.toLocaleString('th-TH')} บาท/A</td>
+                    <td class="text-end">${costController.toLocaleString('th-TH', {maximumFractionDigits: 0})}</td>
+                </tr>`;
+            }
+
+            document.getElementById('budgetBody').innerHTML = budgetRows;
+            document.getElementById('budgetTotal').textContent = budgetTotal.toLocaleString('th-TH', {maximumFractionDigits: 0}) + ' บาท';
+        }
+
+        // จัดการ Event เปลี่ยนแปลงค่าต่างๆ
+        document.body.addEventListener('input', function(e) {
+            // ถ้ายูสเซอร์เปลี่ยนค่าใน Dropdown Preset
+            if (e.target.classList.contains('preset-selector')) {
+                const row = e.target.closest('tr');
+                const selectedOption = e.target.options[e.target.selectedIndex];
+                
+                if(e.target.value !== "") {
+                    row.querySelector('.input-name').value = selectedOption.getAttribute('data-name');
+                    row.querySelector('.input-watt').value = e.target.value;
+                }
+            }
+            calculateSystem();
+        });
+
+        // ลบแถวอุปกรณ์
+        document.body.addEventListener('click', function(e) {
+            if (e.target.closest('.btn-remove')) {
+                const row = e.target.closest('tr');
+                if (appList.children.length > 1) {
+                    row.remove();
+                    calculateSystem();
+                }
+            }
+        });
+
+        // เพิ่มแถวอุปกรณ์ใหม่
+        btnAdd.addEventListener('click', function() {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>
+                    <div class="input-group input-group-sm">
+                        <select class="form-select preset-selector" style="max-width: 100px;">
+                            <option value="">- เลือก -</option>
+                            <option value="18" data-name="หลอดไฟ LED">หลอดไฟ</option>
+                            <option value="50" data-name="พัดลม 16 นิ้ว">พัดลม</option>
+                            <option value="120" data-name="ทีวี 43 นิ้ว">ทีวี</option>
+                            <option value="150" data-name="ตู้เย็น">ตู้เย็น</option>
+                            <option value="1000" data-name="แอร์ 9000 BTU">แอร์</option>
+                        </select>
+                        <input type="text" class="form-control input-name" placeholder="ชื่ออุปกรณ์">
+                    </div>
+                </td>
+                <td><input type="number" class="form-control form-control-sm input-watt" value="0" min="0"></td>
+                <td><input type="number" class="form-control form-control-sm input-hour" value="0" min="0" step="0.5"></td>
+                <td class="row-wh fw-bold text-info">0</td>
+                <td><button class="btn btn-outline-danger btn-sm btn-remove"><svg xmlns="http://www.w3.org/2000/svg" class="bi-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6Z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1ZM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118ZM2.5 3h11V2h-11v1Z"/></svg></button></td>
+            `;
+            appList.appendChild(tr);
+        });
+
+        // ปุ่มพิมพ์ผลลัพธ์ / บันทึกเป็น PDF
+        const btnPrint = document.getElementById('btnPrint');
+        if (btnPrint) {
+            btnPrint.addEventListener('click', function() {
+                window.print();
+            });
+        }
+
+        // รันคำนวณครั้งแรกเมื่อโหลดหน้า
+        calculateSystem();
+    });
+</script>
+</body>
+</html>
